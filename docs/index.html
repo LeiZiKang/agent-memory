@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>agent-memory — Shared Plain-File Project Memory for Claude Code & Codex</title>
+  <meta name="description" content="One .agent-memory/ folder per project, ~25 lines of rules, a SessionStart injector, and a mechanical bloat linter shared by Claude Code and Codex." />
+  
+  <style>
+    :root {
+      --bg: #080a0f;
+      --bg-elev: #10141f;
+      --bg-card: rgba(18, 22, 34, 0.82);
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --fg: #f3f5fa;
+      --fg-muted: #9aa3b8;
+      --fg-dim: #6e778e;
+      --accent-a: #2ea043;
+      --accent-b: #56d364;
+      --accent-glow: rgba(46, 160, 67, 0.22);
+      --radius: 16px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+      --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; background: var(--bg); color: var(--fg); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(880px 480px at 50% -90px, var(--accent-glow), transparent 65%),
+        radial-gradient(520px 360px at 88% 18%, rgba(255,255,255,0.03), transparent 70%),
+        var(--bg);
+      line-height: 1.6;
+    }
+    a { color: inherit; text-decoration: none; }
+    code, pre { font-family: var(--font-mono); }
+    .container { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+    header.nav {
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      background: rgba(8, 10, 15, 0.74);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner { height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 15px; letter-spacing: -0.01em; }
+    .nav-right { display: flex; align-items: center; gap: 16px; font-size: 13.5px; color: var(--fg-muted); }
+    .nav-right a:hover { color: var(--fg); }
+    .lang-btn {
+      border: 1px solid var(--border-strong); background: rgba(255,255,255,0.04); color: var(--fg);
+      border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .lang-btn:hover { border-color: var(--accent-b); }
+
+    .hero { padding: 72px 0 44px; text-align: center; }
+    .hero-icon { display: inline-flex; margin-bottom: 20px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 5px 13px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      color: var(--accent-b); background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border-strong); margin-bottom: 18px;
+      font-family: var(--font-mono);
+    }
+    h1 {
+      font-size: clamp(32px, 5vw, 52px); font-weight: 750; letter-spacing: -0.03em; line-height: 1.1;
+      max-width: 780px; margin: 0 auto 16px;
+    }
+    .sub { font-size: 17px; color: var(--fg-muted); max-width: 680px; margin: 0 auto 28px; }
+    .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 11px 20px; border-radius: 12px;
+      font-size: 14px; font-weight: 600; border: 1px solid var(--border-strong); cursor: pointer; transition: 0.16s ease;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--accent-a), var(--accent-b)); color: #07090e; border-color: transparent; }
+    .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn-ghost { background: rgba(255,255,255,0.04); color: var(--fg); }
+    .btn-ghost:hover { border-color: var(--accent-b); background: rgba(255,255,255,0.07); }
+
+    section { padding: 36px 0; }
+    .sec-title { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 8px; }
+    .sec-desc { color: var(--fg-muted); font-size: 14.5px; margin-bottom: 20px; }
+
+    .panel {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,0.32);
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; transition: border-color 0.15s ease;
+    }
+    .card:hover { border-color: var(--border-strong); }
+    .card-kicker { font-family: var(--font-mono); font-size: 11px; color: var(--accent-b); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .card h3 { font-size: 16px; font-weight: 650; margin-bottom: 6px; }
+    .card p { font-size: 13.5px; color: var(--fg-muted); }
+
+    .code-wrap { position: relative; background: #07090f; border: 1px solid var(--border-strong); border-radius: 12px; padding: 16px 18px; overflow-x: auto; }
+    .code-wrap pre { font-size: 13px; line-height: 1.55; color: #dbe2f4; }
+    .copy-btn {
+      position: absolute; top: 10px; right: 10px;
+      border: 1px solid var(--border-strong); background: rgba(255,255,255,0.06); color: var(--fg);
+      border-radius: 8px; padding: 5px 10px; font-size: 12px; font-family: var(--font-mono); cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--accent-b); }
+
+    .cadence-box svg { width: 100%; height: auto; display: block; }
+    .cadence-meta { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-size: 13px; color: var(--fg-muted); font-family: var(--font-mono); }
+
+    footer {
+      border-top: 1px solid var(--border); margin-top: 40px; padding: 28px 0 44px;
+      color: var(--fg-dim); font-size: 13px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+    }
+    footer a:hover { color: var(--fg); }
+    @media (max-width: 640px) { .nav-links { display: none; } .hero { padding: 48px 0 28px; } }
+    
+    .lint-grid { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; }
+    .chk-list { display: flex; flex-direction: column; gap: 10px; }
+    .chk-item { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--fg-muted); cursor: pointer; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255,255,255,0.02); }
+    .chk-item input { accent-color: var(--accent-b); width: 16px; height: 16px; }
+    .term { background: #06090e; border: 1px solid var(--border-strong); border-radius: 12px; padding: 16px; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.65; min-height: 210px; white-space: pre-wrap; }
+    @media (max-width: 760px) { .lint-grid { grid-template-columns: 1fr; } }
+  
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <svg width="24" height="24" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#133824" stroke="#56d364" stroke-width="3"/><line x1="18" y1="24" x2="46" y2="24" stroke="#7ee787" stroke-width="4" stroke-linecap="round"/><line x1="18" y1="34" x2="40" y2="34" stroke="#56d364" stroke-width="4" stroke-linecap="round"/><line x1="18" y1="44" x2="34" y2="44" stroke="#56d364" stroke-width="4" stroke-linecap="round"/></svg>
+        <span>agent-memory</span>
+      </a>
+      <div class="nav-right">
+        <a class="nav-links" href="#demo" data-en="Interactive" data-zh="交互演示">Interactive</a>
+        <a class="nav-links" href="#features" data-en="Features" data-zh="核心特性">Features</a>
+        <a class="nav-links" href="#install" data-en="Quick Start" data-zh="快速开始">Quick Start</a>
+        <a class="nav-links" href="#cadence" data-en="Cadence" data-zh="更新节奏">Cadence</a>
+        <a href="https://github.com/LeiZiKang/agent-memory" target="_blank" rel="noopener">GitHub ↗</a>
+        <button id="langToggle" class="lang-btn" type="button">中文</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="pill" data-en="Open Source · Shell · Claude Code + Codex" data-zh="开源项目 · Shell · Claude Code + Codex 共用">Open Source · Shell · Claude Code + Codex</div>
+      <h1 data-en="Shared plain-file memory that refuses to rot." data-zh="供 Claude Code 与 Codex 共用、不会腐烂的纯文本项目记忆。">Shared plain-file memory that refuses to rot.</h1>
+      <p class="sub" data-en="One .agent-memory/ folder per repo, ~25 lines of rules, automatic SessionStart injection, and a mechanical bloat linter—zero databases, zero MCP servers." data-zh="每个仓库一个 .agent-memory/ 目录、约 25 行精简规则、SessionStart 自动注入与机械化冗余检测——零数据库、零 MCP 服务。">One .agent-memory/ folder per repo, ~25 lines of rules, automatic SessionStart injection, and a mechanical bloat linter—zero databases, zero MCP servers.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#install" data-en="Quick Start" data-zh="快速安装">Quick Start</a>
+        <a class="btn btn-ghost" href="https://github.com/LeiZiKang/agent-memory" target="_blank" rel="noopener" data-en="View on GitHub ↗" data-zh="前往 GitHub 仓库 ↗">View on GitHub ↗</a>
+        <a class="btn btn-ghost" href="https://leizikang.github.io/portfolio/" target="_blank" rel="noopener" data-en="More by Levi ↗" data-zh="Levi 的更多作品 ↗">More by Levi ↗</a>
+      </div>
+    </section>
+
+    <section id="demo">
+      
+    <div class="panel">
+      <h2 class="sec-title" style="font-size:19px" data-en="Interactive Linter Simulator — memory-check.sh" data-zh="交互式记忆巡检模拟器 — memory-check.sh">Interactive Linter Simulator — memory-check.sh</h2>
+      <p class="sec-desc" style="margin-bottom:16px" data-en="Toggle real-world failure modes observed across 30+ repos to see how the SessionStart linter nudges agents softly." data-zh="勾选真实项目里常见的记忆腐化场景，实时查看 memory-check.sh 在会话启动时给出的温和告警。">Toggle real-world failure modes observed across 30+ repos to see how the SessionStart linter nudges agents softly.</p>
+      <div class="lint-grid">
+        <div class="chk-list">
+          <label class="chk-item"><input type="checkbox" id="mBloat" checked /> <span data-en="handoff.md grew to 14 KB (append-only smell)" data-zh="handoff.md 膨胀到 14 KB（只追加不覆写）">handoff.md grew to 14 KB (append-only smell)</span></label>
+          <label class="chk-item"><input type="checkbox" id="mStale" checked /> <span data-en="Volatile fact stamped (as of 2026-11-20) is 12d old" data-zh="易变事实 (as of 2026-11-20) 已过期 12 天">Volatile fact stamped (as of 2026-11-20) is 12d old</span></label>
+          <label class="chk-item"><input type="checkbox" id="mOrphan" /> <span data-en="decisions/2026-11-auth.md missing from INDEX.md" data-zh="decisions/2026-11-auth.md 未在 INDEX.md 登记">decisions/2026-11-auth.md missing from INDEX.md</span></label>
+          <label class="chk-item"><input type="checkbox" id="mWait" /> <span data-en="'Waiting for CI' section untouched for 4 days" data-zh="「等待 CI」区块已停滞 4 天未更新">'Waiting for CI' section untouched for 4 days</span></label>
+        </div>
+        <div class="term" id="lintOut"></div>
+      </div>
+    </div>
+  
+    </section>
+
+    <section id="features">
+      <h2 class="sec-title" data-en="Why &amp; What's Inside" data-zh="核心设计与特性">Why &amp; What's Inside</h2>
+      <div class="grid">
+        <article class="card">
+          <div class="card-kicker">Cross-Agent</div>
+          <h3 data-en="One folder for Claude Code & Codex" data-zh="Claude Code 与 Codex 共用一份">One folder for Claude Code & Codex</h3>
+          <p data-en="Claude imports RULES.md via @import; Codex gets a synced block in ~/.codex/AGENTS.md. Switch tools mid-task with zero amnesia." data-zh="Claude 通过 @import 引入 RULES.md，Codex 同步写入 AGENTS.md，换工具接力不再失忆。">Claude imports RULES.md via @import; Codex gets a synced block in ~/.codex/AGENTS.md. Switch tools mid-task with zero amnesia.</p>
+        </article>
+        <article class="card">
+          <div class="card-kicker">Snapshot</div>
+          <h3 data-en="Handoff is rewritten, never appended" data-zh="交接文件整篇覆写，拒绝无限追加">Handoff is rewritten, never appended</h3>
+          <p data-en="handoff.md captures only current state (capped at 6 KB). Git keeps history; the prompt stays lean." data-zh="handoff.md 只记录当下状态（上限 6 KB），历史交给 Git，上下文始终清爽。">handoff.md captures only current state (capped at 6 KB). Git keeps history; the prompt stays lean.</p>
+        </article>
+        <article class="card">
+          <div class="card-kicker">Mechanical</div>
+          <h3 data-en="Soft SessionStart linter, no Stop hook" data-zh="会话启动温和巡检，不强迫写记忆">Soft SessionStart linter, no Stop hook</h3>
+          <p data-en="Detects bloated files, dead links, stale (as of YYYY-MM-DD) facts, and unindexed ADRs without blocking turns." data-zh="自动发现文件臃肿、失效链接与过期状态，温和提示 Agent 清理而不卡断对话。">Detects bloated files, dead links, stale (as of YYYY-MM-DD) facts, and unindexed ADRs without blocking turns.</p>
+        </article>
+        <article class="card">
+          <div class="card-kicker">Plain Files</div>
+          <h3 data-en="Diffable Markdown, zero servers" data-zh="纯文本 Markdown，零外部依赖">Diffable Markdown, zero servers</h3>
+          <p data-en="Only bash + jq. Works offline, reviewable in git diff, committed in private repos or gitignored in public ones." data-zh="只需 bash 与 jq，完全离线可 diff，私有仓入库、公开仓忽略两相宜。">Only bash + jq. Works offline, reviewable in git diff, committed in private repos or gitignored in public ones.</p>
+        </article>
+      </div>
+    </section>
+
+    
+
+    <section id="install">
+      <h2 class="sec-title" data-en="Quick Start" data-zh="快速开始">Quick Start</h2>
+      <p class="sec-desc" data-en="Requires bash and jq on macOS or Linux. Idempotent installer backs up every file it touches." data-zh="需要 macOS 或 Linux 下的 bash 与 jq。安装脚本幂等运行，改动前自动备份原文件。">Requires bash and jq on macOS or Linux. Idempotent installer backs up every file it touches.</p>
+      <div class="code-wrap">
+        <button class="copy-btn" type="button" data-copy>Copy</button>
+        <pre><code>git clone https://github.com/LeiZiKang/agent-memory
+cd agent-memory
+bin/install.sh            # or: bin/install.sh --lang zh-CN
+
+# Run the linter manually on any project
+bash ~/.config/agent-memory/hooks/memory-check.sh path/to/project</code></pre>
+      </div>
+    </section>
+
+    <section id="safety">
+      <div class="panel">
+        <h2 class="sec-title" style="font-size:18px" data-en="Security &amp; Boundaries" data-zh="安全与边界说明">Security &amp; Boundaries</h2>
+        <p style="color:var(--fg-muted);font-size:14px" data-en="Hooks run locally with your shell permissions and only read/inject plain Markdown files inside the active project's .agent-memory/ directory. Uninstall removes hooks and markers cleanly without touching any project's .agent-memory/ folder." data-zh="Hook 仅在本机读取并注入当前项目 .agent-memory/ 下的纯文本 Markdown，无任何网络请求。卸载脚本只移除 hook 与配置标记，不会删除任何项目的记忆文件。">Hooks run locally with your shell permissions and only read/inject plain Markdown files inside the active project's .agent-memory/ directory. Uninstall removes hooks and markers cleanly without touching any project's .agent-memory/ folder.</p>
+      </div>
+    </section>
+
+    <section id="cadence">
+      <h2 class="sec-title" data-en="Update Cadence" data-zh="更新节奏">Update Cadence</h2>
+      <p class="sec-desc" data-en="Generated directly from git commit history via scripts/update-changelog-chart.mjs." data-zh="由 scripts/update-changelog-chart.mjs 直接从 git 提交记录生成。">Generated directly from git commit history via scripts/update-changelog-chart.mjs.</p>
+      <div class="panel cadence-box">
+        <div class="cadence-meta"><span id="cadenceSummary">Loading cadence…</span><span id="cadenceRange"></span></div>
+        <div id="cadenceChart"></div>
+      </div>
+    </section>
+
+    <footer>
+      <span>© Levi Lei · agent-memory · MIT License</span>
+      <span>
+        <a href="https://github.com/LeiZiKang/agent-memory" target="_blank" rel="noopener">GitHub</a> ·
+        <a href="https://leizikang.github.io/portfolio/" target="_blank" rel="noopener">Portfolio</a> ·
+        <a href="https://levi-blog.pages.dev/" target="_blank" rel="noopener">Blog</a>
+      </span>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      let lang = "en";
+      const btn = document.getElementById("langToggle");
+      function applyLang() {
+        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+        btn.textContent = lang === "en" ? "中文" : "EN";
+        document.querySelectorAll("[data-en][data-zh]").forEach((el) => {
+          el.textContent = el.getAttribute("data-" + lang);
+        });
+      }
+      btn.addEventListener("click", () => { lang = lang === "en" ? "zh" : "en"; applyLang(); });
+
+      document.querySelectorAll("[data-copy]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          const text = b.parentElement.querySelector("code").textContent;
+          try { await navigator.clipboard.writeText(text); b.textContent = "Copied ✓"; setTimeout(() => b.textContent = "Copy", 1500); } catch {}
+        });
+      });
+
+      fetch("./changelog-activity.json").then((r) => r.json()).then((data) => {
+        document.getElementById("cadenceSummary").textContent = data.totalCommits + " commits · " + data.activeDays + " active days";
+        document.getElementById("cadenceRange").textContent = data.startDate + " → " + data.latestDate;
+        const days = data.days || [];
+        const W = 840, H = 190, padL = 36, padR = 16, padT = 22, padB = 30;
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const maxBar = Math.max(1, ...days.map((d) => d.commits));
+        const maxCum = Math.max(1, ...days.map((d) => d.cumulative));
+        const stepX = plotW / Math.max(1, days.length);
+        const barW = Math.max(8, Math.min(26, stepX * 0.56));
+        const pts = days.map((d, i) => (padL + stepX * (i + 0.5)).toFixed(1) + "," + (padT + plotH * (1 - d.cumulative / maxCum)).toFixed(1)).join(" ");
+        const bars = days.map((d, i) => {
+          const cx = padL + stepX * (i + 0.5);
+          const h = d.commits > 0 ? Math.max(6, (d.commits / maxBar) * plotH) : 2;
+          const y = padT + plotH - h;
+          const lbl = (i === 0 || i === days.length - 1 || d.commits > 0) ? '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" fill="#7c859e" font-size="10" font-family="ui-monospace,monospace">' + d.date.slice(5) + '</text>' : "";
+          const cnt = d.commits > 0 ? '<text x="' + cx.toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" text-anchor="middle" fill="#eef2fa" font-size="10" font-family="ui-monospace,monospace">' + d.commits + '</text>' : "";
+          return '<rect x="' + (cx - barW / 2).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="' + (d.commits > 0 ? "var(--accent-b)" : "#1c2130") + '"><title>' + d.date + ': ' + d.commits + ' commit(s)</title></rect>' + cnt + lbl;
+        }).join("");
+        document.getElementById("cadenceChart").innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '"><polyline fill="none" stroke="var(--accent-a)" stroke-opacity="0.55" stroke-width="2" points="' + pts + '"/>' + bars + '</svg>';
+      }).catch(() => { document.getElementById("cadenceSummary").textContent = "Cadence data unavailable"; });
+
+      
+    function updateLint() {
+      const w = [];
+      if (document.getElementById("mBloat").checked) w.push("WARN  handoff.md is 14.2 KB (limit 6 KB) and has 8 dated headings — rewrite as current snapshot only");
+      if (document.getElementById("mStale").checked) w.push("WARN  stale volatile stamp (as of 2026-11-20) in handoff.md (> 3d) — re-verify live");
+      if (document.getElementById("mOrphan").checked) w.push("WARN  unindexed record: decisions/2026-11-auth.md is not linked in INDEX.md");
+      if (document.getElementById("mWait").checked) w.push("WARN  'waiting / running' section is 4d old (limit 2d) — check current status");
+      const out = document.getElementById("lintOut");
+      out.textContent = "$ bash ~/.config/agent-memory/hooks/memory-check.sh ./my-app\n\n" + (w.length ? w.join("\n") + "\n\n→ " + w.length + " warning(s) injected into SessionStart (non-blocking)." : "✓ .agent-memory/ healthy — INDEX.md (1.4 KB), handoff.md (2.1 KB, updated today), 0 warnings.");
+    }
+    ["mBloat","mStale","mOrphan","mWait"].forEach((id) => document.getElementById(id).addEventListener("change", updateLint));
+    updateLint();
+  
+    })();
+  </script>
+</body>
+</html>
