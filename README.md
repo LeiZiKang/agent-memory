@@ -154,4 +154,4 @@ Issues and PRs welcome, especially for other agents (Cursor, Gemini CLI, OpenCod
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT + No Capture (`MITNC-1.1`). See [LICENSE](LICENSE).

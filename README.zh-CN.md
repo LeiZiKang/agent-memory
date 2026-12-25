@@ -154,4 +154,4 @@ bash tests/test.sh
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。
+MIT + No Capture (`MITNC-1.1`)，见 [LICENSE](LICENSE)。
